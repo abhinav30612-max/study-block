@@ -1,0 +1,1942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>StudySync</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: system-ui, Arial, sans-serif;
+    background: #f4f7fb;
+    color: #172033;
+}
+
+header {
+    background: #172554;
+    color: white;
+    padding: 16px;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+}
+
+header h1 {
+    margin: 0;
+}
+
+nav {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    margin-top: 12px;
+}
+
+button {
+    border: 0;
+    border-radius: 9px;
+    padding: 9px 13px;
+    background: #315efb;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+button:hover {
+    opacity: 0.9;
+}
+
+nav button {
+    background: #293a78;
+    white-space: nowrap;
+}
+
+nav .on {
+    background: white;
+    color: #172554;
+}
+
+.wrap {
+    max-width: 1000px;
+    margin: auto;
+    padding: 15px;
+}
+
+.card {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 15px;
+    padding: 15px;
+    margin-bottom: 15px;
+    box-shadow: 0 4px 15px #00000008;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns:
+        repeat(auto-fit, minmax(220px, 1fr));
+    gap: 15px;
+}
+
+.row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.grow {
+    flex: 1;
+}
+
+.muted {
+    color: #64748b;
+    font-size: 13px;
+}
+
+input,
+select,
+textarea {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    margin: 5px 0;
+    font: inherit;
+}
+
+.item {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 11px;
+    padding: 11px;
+    margin: 8px 0;
+}
+
+.done {
+    text-decoration: line-through;
+    opacity: 0.55;
+}
+
+.danger {
+    background: #ef4444;
+}
+
+.ghost {
+    background: #e8edf5;
+    color: #172033;
+}
+
+.stat {
+    font-size: 28px;
+    font-weight: 800;
+}
+
+.notice {
+    background: #eff6ff;
+    padding: 11px;
+    border-radius: 10px;
+    color: #1e40af;
+}
+
+.success {
+    background: #ecfdf5;
+    color: #047857;
+    padding: 11px;
+    border-radius: 10px;
+}
+
+.modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #0008;
+    align-items: center;
+    justify-content: center;
+    padding: 15px;
+    z-index: 9;
+}
+
+.modal.show {
+    display: flex;
+}
+
+.box {
+    background: white;
+    padding: 20px;
+    border-radius: 16px;
+    max-width: 500px;
+    width: 100%;
+}
+
+.timer {
+    text-align: center;
+    font-size: 55px;
+    font-weight: 800;
+}
+
+.progress-bar {
+    width: 100%;
+    height: 12px;
+    background: #e2e8f0;
+    border-radius: 20px;
+    overflow: hidden;
+    margin-top: 10px;
+}
+
+.progress-fill {
+    height: 100%;
+    background: #315efb;
+    width: 0%;
+    transition: width 0.3s;
+}
+
+footer {
+    text-align: center;
+    color: #94a3b8;
+    font-size: 12px;
+    padding: 20px;
+}
+
+.small {
+    font-size: 12px;
+}
+
+@media (max-width: 600px) {
+    .item {
+        flex-direction: column;
+    }
+
+    .timer {
+        font-size: 42px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>📚 StudySync</h1>
+    <small>Shared study dashboard • no login</small>
+    <nav id="nav"></nav>
+</header>
+
+<main class="wrap">
+
+    <!-- SHARED ROOM -->
+    <div class="card">
+        <div class="row">
+
+            <div class="grow">
+                <b>🤝 Shared Room</b>
+                <div id="status" class="muted">
+                    Create a room or join your friend's room.
+                </div>
+            </div>
+
+            <button onclick="createRoom()">
+                Create Room
+            </button>
+
+            <button class="ghost" onclick="joinRoom()">
+                Join Room
+            </button>
+
+        </div>
+
+        <div id="room"></div>
+    </div>
+
+    <!-- WEBSITE CONTENT -->
+    <div id="app"></div>
+
+</main>
+
+<footer>
+    StudySync — your personal study command center
+</footer>
+
+
+<!-- MODAL -->
+<div class="modal" id="modal">
+
+    <div class="box" id="box"></div>
+
+</div>
+
+
+<!-- PEERJS -->
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+<script>
+
+/* =========================================================
+   DATA
+========================================================= */
+
+const STORAGE_KEY = "studysync_data";
+
+let defaultState = {
+    me: "You",
+    friend: "Friend",
+
+    tasks: [],
+    papers: [],
+    goals: [],
+    notes: [],
+
+    sessions: [],
+
+    streak: {
+        count: 0,
+        lastDay: null
+    }
+};
+
+let S =
+    JSON.parse(localStorage.getItem(STORAGE_KEY)) ||
+    defaultState;
+
+let page = "home";
+
+let peer = null;
+let conn = null;
+
+let timer = null;
+let sec = 25 * 60;
+
+
+/* =========================================================
+   BASIC HELPERS
+========================================================= */
+
+function save() {
+
+    localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(S)
+    );
+
+}
+
+
+function uid() {
+
+    return Date.now() + "_" +
+           Math.random()
+           .toString(36)
+           .slice(2);
+
+}
+
+
+function today() {
+
+    const d = new Date();
+
+    return d.getFullYear() + "-" +
+           String(d.getMonth() + 1).padStart(2, "0") + "-" +
+           String(d.getDate()).padStart(2, "0");
+
+}
+
+
+function formatDate(value) {
+
+    if (!value) return "";
+
+    return new Date(
+        value + "T00:00:00"
+    ).toLocaleDateString(
+        "en-IN",
+        {
+            day: "2-digit",
+            month: "short"
+        }
+    );
+
+}
+
+
+function escapeHTML(value) {
+
+    return String(value ?? "")
+        .replace(/[&<>"']/g, char => {
+
+            const map = {
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;"
+            };
+
+            return map[char];
+
+        });
+
+}
+
+
+/* =========================================================
+   MODAL
+========================================================= */
+
+function openModal(html) {
+
+    document.getElementById("box").innerHTML = html;
+
+    document
+        .getElementById("modal")
+        .classList.add("show");
+
+}
+
+
+function closeModal() {
+
+    document
+        .getElementById("modal")
+        .classList.remove("show");
+
+}
+
+
+document
+    .getElementById("modal")
+    .addEventListener(
+        "click",
+        function(event) {
+
+            if (event.target.id === "modal") {
+                closeModal();
+            }
+
+        }
+    );
+
+
+function value(id) {
+
+    const element =
+        document.getElementById(id);
+
+    return element
+        ? element.value.trim()
+        : "";
+
+}
+
+
+/* =========================================================
+   STREAK SYSTEM
+========================================================= */
+
+function updateStreak() {
+
+    const todayDate = today();
+
+    if (!S.streak) {
+
+        S.streak = {
+            count: 0,
+            lastDay: null
+        };
+
+    }
+
+    if (S.streak.lastDay === todayDate) {
+        return;
+    }
+
+    if (!S.streak.lastDay) {
+
+        S.streak.count = 1;
+
+    } else {
+
+        const last =
+            new Date(
+                S.streak.lastDay +
+                "T00:00:00"
+            );
+
+        const now =
+            new Date(
+                todayDate +
+                "T00:00:00"
+            );
+
+        const difference =
+            Math.round(
+                (now - last) /
+                (1000 * 60 * 60 * 24)
+            );
+
+        if (difference === 1) {
+
+            S.streak.count++;
+
+        } else if (difference > 1) {
+
+            S.streak.count = 1;
+
+        }
+
+    }
+
+    S.streak.lastDay = todayDate;
+
+    save();
+
+}
+
+
+/* =========================================================
+   COUNTDOWN
+========================================================= */
+
+/*
+   CHANGE THIS DATE TO YOUR ACTUAL MIDTERM DATE.
+*/
+
+const MIDTERM_DATE =
+    new Date("2026-09-09T00:00:00");
+
+
+function daysUntilExam() {
+
+    const now = new Date();
+
+    const difference =
+        MIDTERM_DATE - now;
+
+    return Math.max(
+        0,
+        Math.ceil(
+            difference /
+            (1000 * 60 * 60 * 24)
+        )
+    );
+
+}
+
+
+/* =========================================================
+   SYNC
+========================================================= */
+
+function sync() {
+
+    save();
+
+    if (conn && conn.open) {
+
+        conn.send({
+            type: "state",
+            state: S
+        });
+
+    }
+
+    render();
+
+}
+
+
+/* =========================================================
+   NAVIGATION
+========================================================= */
+
+const pages = {
+
+    home: "Dashboard",
+    tasks: "Tasks",
+    papers: "Target Papers",
+    goals: "Goals",
+    notes: "Notes",
+    timer: "Timer",
+    progress: "Progress"
+
+};
+
+
+function render() {
+
+    updateStreak();
+
+    const nav =
+        document.getElementById("nav");
+
+    nav.innerHTML =
+        Object.keys(pages)
+        .map(key => `
+
+            <button
+                class="${page === key ? "on" : ""}"
+                onclick="page='${key}';render()"
+            >
+                ${pages[key]}
+            </button>
+
+        `)
+        .join("");
+
+
+    const content = {
+
+        home: homePage,
+        tasks: tasksPage,
+        papers: papersPage,
+        goals: goalsPage,
+        notes: notesPage,
+        timer: timerPage,
+        progress: progressPage
+
+    };
+
+    document.getElementById("app")
+        .innerHTML = content[page]();
+
+}
+
+
+/* =========================================================
+   DASHBOARD
+========================================================= */
+
+function homePage() {
+
+    const todayTasks =
+        S.tasks.filter(
+            task => task.date === today()
+        );
+
+    const completed =
+        todayTasks.filter(
+            task => task.done
+        ).length;
+
+
+    const totalMinutes =
+        S.sessions.reduce(
+            (sum, session) =>
+                sum + session.minutes,
+            0
+        );
+
+
+    return `
+
+        <div class="grid">
+
+            <div class="card">
+
+                <div class="muted">
+                    📅 Days until midterms
+                </div>
+
+                <div class="stat">
+                    ${daysUntilExam()}
+                </div>
+
+            </div>
+
+
+            <div class="card">
+
+                <div class="muted">
+                    🔥 Study streak
+                </div>
+
+                <div class="stat">
+                    ${S.streak.count} day
+                    ${S.streak.count === 1 ? "" : "s"}
+                </div>
+
+            </div>
+
+
+            <div class="card">
+
+                <div class="muted">
+                    ⏱️ Focus minutes
+                </div>
+
+                <div class="stat">
+                    ${totalMinutes}
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <div class="card">
+
+            <h2>
+                ⚡ Today's Mission
+            </h2>
+
+            <div class="notice">
+
+                ${completed}/${todayTasks.length}
+                tasks completed today.
+
+            </div>
+
+            <div class="progress-bar">
+
+                <div
+                    class="progress-fill"
+                    style="width:${
+                        todayTasks.length
+                        ? completed /
+                          todayTasks.length * 100
+                        : 0
+                    }%"
+                ></div>
+
+            </div>
+
+        </div>
+
+
+        <div class="card">
+
+            <h2>
+                🚀 Quick Add
+            </h2>
+
+            <div class="row">
+
+                <button onclick="addTask()">
+                    + Task
+                </button>
+
+                <button onclick="addPaper()">
+                    + Target Paper
+                </button>
+
+                <button onclick="addGoal()">
+                    + Goal
+                </button>
+
+                <button onclick="addNote()">
+                    + Note
+                </button>
+
+            </div>
+
+        </div>
+
+
+        <div class="card">
+
+            <h2>
+                🤝 Shared Workspace
+            </h2>
+
+            <div class="notice">
+
+                ${escapeHTML(S.me)}
+                and
+                ${escapeHTML(S.friend)}
+                can work together when connected.
+
+            </div>
+
+        </div>
+
+    `;
+
+}
+
+
+/* =========================================================
+   GENERIC LIST
+========================================================= */
+
+function listPage(type, title, addFunction, renderer) {
+
+    const items =
+        S[type]
+            .slice()
+            .reverse()
+            .map(renderer)
+            .join("");
+
+
+    return `
+
+        <div class="card">
+
+            <div class="row">
+
+                <div class="grow">
+
+                    <h2>
+                        ${title}
+                    </h2>
+
+                </div>
+
+                <button
+                    onclick="${addFunction}()"
+                >
+                    + Add
+                </button>
+
+            </div>
+
+            ${
+                items ||
+                `<p class="muted">
+                    Nothing added yet.
+                </p>`
+            }
+
+        </div>
+
+    `;
+
+}
+
+
+/* =========================================================
+   TASKS
+========================================================= */
+
+function tasksPage() {
+
+    return listPage(
+        "tasks",
+        "✅ Tasks",
+        "addTask",
+        task => `
+
+            <div class="item">
+
+                <div
+                    class="${
+                        task.done ? "done" : ""
+                    }"
+                >
+
+                    <b>
+                        ${escapeHTML(task.title)}
+                    </b>
+
+                    <div class="muted">
+
+                        ${escapeHTML(task.subject)}
+                        •
+                        ${formatDate(task.date)}
+                        •
+                        ${escapeHTML(task.by)}
+
+                    </div>
+
+                </div>
+
+
+                <div>
+
+                    <button
+                        onclick="
+                            toggleItem(
+                                'tasks',
+                                '${task.id}'
+                            )
+                        "
+                    >
+                        ${
+                            task.done
+                            ? "Undo"
+                            : "Done"
+                        }
+                    </button>
+
+
+                    <button
+                        class="danger"
+                        onclick="
+                            deleteItem(
+                                'tasks',
+                                '${task.id}'
+                            )
+                        "
+                    >
+                        ×
+                    </button>
+
+                </div>
+
+            </div>
+
+        `
+    );
+
+}
+
+
+/* =========================================================
+   PAPERS
+========================================================= */
+
+function papersPage() {
+
+    return listPage(
+        "papers",
+        "📝 Target Papers",
+        "addPaper",
+        paper => `
+
+            <div class="item">
+
+                <div
+                    class="${
+                        paper.done ? "done" : ""
+                    }"
+                >
+
+                    <b>
+                        ${escapeHTML(paper.title)}
+                    </b>
+
+                    <div class="muted">
+
+                        ${escapeHTML(paper.type)}
+                        •
+                        ${escapeHTML(paper.subject)}
+                        •
+                        ${formatDate(paper.date)}
+                        •
+                        ${escapeHTML(paper.by)}
+
+                    </div>
+
+                </div>
+
+
+                <div>
+
+                    <button
+                        onclick="
+                            toggleItem(
+                                'papers',
+                                '${paper.id}'
+                            )
+                        "
+                    >
+                        ${
+                            paper.done
+                            ? "Undo"
+                            : "Done"
+                        }
+                    </button>
+
+
+                    <button
+                        class="danger"
+                        onclick="
+                            deleteItem(
+                                'papers',
+                                '${paper.id}'
+                            )
+                        "
+                    >
+                        ×
+                    </button>
+
+                </div>
+
+            </div>
+
+        `
+    );
+
+}
+
+
+/* =========================================================
+   GOALS
+========================================================= */
+
+function goalsPage() {
+
+    return listPage(
+        "goals",
+        "🎯 Goals",
+        "addGoal",
+        goal => `
+
+            <div class="item">
+
+                <div
+                    class="${
+                        goal.done ? "done" : ""
+                    }"
+                >
+
+                    <b>
+                        ${escapeHTML(goal.title)}
+                    </b>
+
+                    <div class="muted">
+
+                        Deadline:
+                        ${formatDate(goal.date)}
+                        •
+                        ${escapeHTML(goal.by)}
+
+                    </div>
+
+                </div>
+
+
+                <div>
+
+                    <button
+                        onclick="
+                            toggleItem(
+                                'goals',
+                                '${goal.id}'
+                            )
+                        "
+                    >
+                        ${
+                            goal.done
+                            ? "Undo"
+                            : "Done"
+                        }
+                    </button>
+
+
+                    <button
+                        class="danger"
+                        onclick="
+                            deleteItem(
+                                'goals',
+                                '${goal.id}'
+                            )
+                        "
+                    >
+                        ×
+                    </button>
+
+                </div>
+
+            </div>
+
+        `
+    );
+
+}
+
+
+/* =========================================================
+   NOTES
+========================================================= */
+
+function notesPage() {
+
+    return listPage(
+        "notes",
+        "📌 Notes",
+        "addNote",
+        note => `
+
+            <div class="item">
+
+                <div>
+
+                    <b>
+                        ${escapeHTML(note.title)}
+                    </b>
+
+                    <p
+                        style="white-space:pre-wrap"
+                    >
+                        ${escapeHTML(note.body)}
+                    </p>
+
+                    <div class="muted">
+                        ${escapeHTML(note.by)}
+                    </div>
+
+                </div>
+
+
+                <button
+                    class="danger"
+                    onclick="
+                        deleteItem(
+                            'notes',
+                            '${note.id}'
+                        )
+                    "
+                >
+                    ×
+                </button>
+
+            </div>
+
+        `
+    );
+
+}
+
+
+/* =========================================================
+   ADD TASK
+========================================================= */
+
+function addTask() {
+
+    openModal(`
+
+        <h2>
+            Add Task
+        </h2>
+
+        <input
+            id="taskTitle"
+            placeholder="Example: Finish AP Exercise 5.3"
+        >
+
+        <select id="taskSubject">
+
+            <option>Maths</option>
+            <option>Science</option>
+            <option>SSC</option>
+            <option>English</option>
+            <option>Hindi</option>
+            <option>General</option>
+
+        </select>
+
+        <input
+            id="taskDate"
+            type="date"
+            value="${today()}"
+        >
+
+        <button onclick="putTask()">
+            Add
+        </button>
+
+        <button
+            class="ghost"
+            onclick="closeModal()"
+        >
+            Cancel
+        </button>
+
+    `);
+
+}
+
+
+function putTask() {
+
+    const title =
+        value("taskTitle");
+
+    if (!title) return;
+
+    S.tasks.push({
+
+        id: uid(),
+
+        title: title,
+
+        subject:
+            value("taskSubject"),
+
+        date:
+            value("taskDate"),
+
+        done: false,
+
+        by: S.me
+
+    });
+
+    closeModal();
+
+    sync();
+
+}
+
+
+/* =========================================================
+   ADD PAPER
+========================================================= */
+
+function addPaper() {
+
+    openModal(`
+
+        <h2>
+            Add Target Paper
+        </h2>
+
+        <input
+            id="paperTitle"
+            placeholder="Paper / test name"
+        >
+
+        <select id="paperType">
+
+            <option>Mock Test</option>
+            <option>PYQ</option>
+            <option>Sample Paper</option>
+            <option>Practice Set</option>
+            <option>Other</option>
+
+        </select>
+
+        <select id="paperSubject">
+
+            <option>All</option>
+            <option>Science</option>
+            <option>Maths</option>
+            <option>SSC</option>
+            <option>English</option>
+            <option>Hindi</option>
+
+        </select>
+
+        <input
+            id="paperDate"
+            type="date"
+            value="${today()}"
+        >
+
+        <button onclick="putPaper()">
+            Add
+        </button>
+
+        <button
+            class="ghost"
+            onclick="closeModal()"
+        >
+            Cancel
+        </button>
+
+    `);
+
+}
+
+
+function putPaper() {
+
+    const title =
+        value("paperTitle");
+
+    if (!title) return;
+
+    S.papers.push({
+
+        id: uid(),
+
+        title: title,
+
+        type:
+            value("paperType"),
+
+        subject:
+            value("paperSubject"),
+
+        date:
+            value("paperDate"),
+
+        done: false,
+
+        by: S.me
+
+    });
+
+    closeModal();
+
+    sync();
+
+}
+
+
+/* =========================================================
+   ADD GOAL
+========================================================= */
+
+function addGoal() {
+
+    openModal(`
+
+        <h2>
+            Add Goal
+        </h2>
+
+        <input
+            id="goalTitle"
+            placeholder="Example: Finish Control & Coordination"
+        >
+
+        <input
+            id="goalDate"
+            type="date"
+            value="${today()}"
+        >
+
+        <button onclick="putGoal()">
+            Add
+        </button>
+
+        <button
+            class="ghost"
+            onclick="closeModal()"
+        >
+            Cancel
+        </button>
+
+    `);
+
+}
+
+
+function putGoal() {
+
+    const title =
+        value("goalTitle");
+
+    if (!title) return;
+
+    S.goals.push({
+
+        id: uid(),
+
+        title: title,
+
+        date:
+            value("goalDate"),
+
+        done: false,
+
+        by: S.me
+
+    });
+
+    closeModal();
+
+    sync();
+
+}
+
+
+/* =========================================================
+   ADD NOTE
+========================================================= */
+
+function addNote() {
+
+    openModal(`
+
+        <h2>
+            Add Note
+        </h2>
+
+        <input
+            id="noteTitle"
+            placeholder="Note title"
+        >
+
+        <textarea
+            id="noteBody"
+            rows="6"
+            placeholder="Write your note..."
+        ></textarea>
+
+        <button onclick="putNote()">
+            Add
+        </button>
+
+        <button
+            class="ghost"
+            onclick="closeModal()"
+        >
+            Cancel
+        </button>
+
+    `);
+
+}
+
+
+function putNote() {
+
+    const body =
+        value("noteBody");
+
+    S.notes.push({
+
+        id: uid(),
+
+        title:
+            value("noteTitle") ||
+            "Untitled",
+
+        body: body,
+
+        by: S.me
+
+    });
+
+    closeModal();
+
+    sync();
+
+}
+
+
+/* =========================================================
+   TOGGLE / DELETE
+========================================================= */
+
+function toggleItem(type, id) {
+
+    const item =
+        S[type].find(
+            x => x.id === id
+        );
+
+    if (!item) return;
+
+    item.done = !item.done;
+
+    sync();
+
+}
+
+
+function deleteItem(type, id) {
+
+    if (
+        !confirm(
+            "Delete this item?"
+        )
+    ) return;
+
+    S[type] =
+        S[type].filter(
+            x => x.id !== id
+        );
+
+    sync();
+
+}
+
+
+/* =========================================================
+   TIMER
+========================================================= */
+
+function timerPage() {
+
+    return `
+
+        <div
+            class="card"
+            style="text-align:center"
+        >
+
+            <h2>
+                ⏱️ Focus Timer
+            </h2>
+
+            <div
+                id="clock"
+                class="timer"
+            >
+                ${timerText()}
+            </div>
+
+            <button onclick="startTimer()">
+                Start
+            </button>
+
+            <button onclick="pauseTimer()">
+                Pause
+            </button>
+
+            <button
+                class="ghost"
+                onclick="resetTimer()"
+            >
+                Reset
+            </button>
+
+            <p class="muted">
+                Complete a 25-minute session
+                to add it to your progress.
+            </p>
+
+        </div>
+
+    `;
+
+}
+
+
+function timerText() {
+
+    return String(
+        Math.floor(sec / 60)
+    ).padStart(2, "0")
+    +
+    ":"
+    +
+    String(
+        sec % 60
+    ).padStart(2, "0");
+
+}
+
+
+function startTimer() {
+
+    if (timer) return;
+
+    timer =
+        setInterval(
+            function() {
+
+                sec--;
+
+                const clock =
+                    document.getElementById(
+                        "clock"
+                    );
+
+                if (clock) {
+                    clock.textContent =
+                        timerText();
+                }
+
+
+                if (sec <= 0) {
+
+                    pauseTimer();
+
+                    S.sessions.push({
+
+                        by: S.me,
+
+                        minutes: 25,
+
+                        date: today()
+
+                    });
+
+                    sec = 25 * 60;
+
+                    sync();
+
+                    alert(
+                        "🔥 25-minute focus session complete!"
+                    );
+
+                }
+
+            },
+            1000
+        );
+
+}
+
+
+function pauseTimer() {
+
+    clearInterval(timer);
+
+    timer = null;
+
+}
+
+
+function resetTimer() {
+
+    pauseTimer();
+
+    sec = 25 * 60;
+
+    render();
+
+}
+
+
+/* =========================================================
+   PROGRESS
+========================================================= */
+
+function progressPage() {
+
+    const myMinutes =
+        S.sessions
+            .filter(
+                x => x.by === S.me
+            )
+            .reduce(
+                (sum, x) =>
+                    sum + x.minutes,
+                0
+            );
+
+
+    const friendMinutes =
+        S.sessions
+            .filter(
+                x => x.by === S.friend
+            )
+            .reduce(
+                (sum, x) =>
+                    sum + x.minutes,
+                0
+            );
+
+
+    const combined =
+        myMinutes +
+        friendMinutes;
+
+
+    return `
+
+        <div class="grid">
+
+            <div class="card">
+
+                <h3>
+                    ${escapeHTML(S.me)}
+                </h3>
+
+                <div class="stat">
+                    ${myMinutes} min
+                </div>
+
+            </div>
+
+
+            <div class="card">
+
+                <h3>
+                    ${escapeHTML(S.friend)}
+                </h3>
+
+                <div class="stat">
+                    ${friendMinutes} min
+                </div>
+
+            </div>
+
+
+            <div class="card">
+
+                <h3>
+                    Combined
+                </h3>
+
+                <div class="stat">
+                    ${combined} min
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <div class="card">
+
+            <h2>
+                📊 Your Progress
+            </h2>
+
+            <p>
+                Tasks:
+                ${
+                    S.tasks.filter(
+                        x => x.done
+                    ).length
+                }
+                /
+                ${S.tasks.length}
+            </p>
+
+            <p>
+                Papers completed:
+                ${
+                    S.papers.filter(
+                        x => x.done
+                    ).length
+                }
+                /
+                ${S.papers.length}
+            </p>
+
+            <p>
+                Current streak:
+                ${S.streak.count} days 🔥
+            </p>
+
+        </div>
+
+    `;
+
+}
+
+
+/* =========================================================
+   SHARED ROOM
+========================================================= */
+
+function createRoom() {
+
+    if (peer) {
+        peer.destroy();
+    }
+
+
+    peer = new Peer();
+
+
+    peer.on(
+        "open",
+        function(roomId) {
+
+            document.getElementById(
+                "room"
+            ).innerHTML = `
+
+                <div class="notice">
+
+                    Room code:
+                    <b>${roomId}</b>
+
+                    <br>
+
+                    Send this code to your friend.
+
+                </div>
+
+            `;
+
+
+            document.getElementById(
+                "status"
+            ).textContent =
+                "Waiting for friend…";
+
+        }
+    );
+
+
+    peer.on(
+        "connection",
+        function(connection) {
+
+            setupConnection(
+                connection
+            );
+
+        }
+    );
+
+
+    peer.on(
+        "error",
+        function(error) {
+
+            document.getElementById(
+                "status"
+            ).textContent =
+                "Error: " +
+                error.type;
+
+        }
+    );
+
+}
+
+
+function joinRoom() {
+
+    openModal(`
+
+        <h2>
+            Join Room
+        </h2>
+
+        <p class="muted">
+            Enter your friend's room code.
+        </p>
+
+        <input
+            id="roomCode"
+            placeholder="Room code"
+        >
+
+        <button onclick="connectToRoom()">
+            Connect
+        </button>
+
+        <button
+            class="ghost"
+            onclick="closeModal()"
+        >
+            Cancel
+        </button>
+
+    `);
+
+}
+
+
+function connectToRoom() {
+
+    const roomCode =
+        value("roomCode");
+
+    if (!roomCode) return;
+
+    closeModal();
+
+
+    if (peer) {
+        peer.destroy();
+    }
+
+
+    peer = new Peer();
+
+
+    peer.on(
+        "open",
+        function() {
+
+            const connection =
+                peer.connect(
+                    roomCode,
+                    {
+                        reliable: true
+                    }
+                );
+
+            setupConnection(
+                connection
+            );
+
+        }
+    );
+
+
+    peer.on(
+        "error",
+        function(error) {
+
+            alert(
+                "Connection failed: " +
+                error.type
+            );
+
+        }
+    );
+
+}
+
+
+function setupConnection(connection) {
+
+    conn = connection;
+
+
+    connection.on(
+        "open",
+        function() {
+
+            document.getElementById(
+                "status"
+            ).textContent =
+                "Connected ✓";
+
+
+            save();
+
+
+            connection.send({
+
+                type: "state",
+
+                state: S
+
+            });
+
+        }
+    );
+
+
+    connection.on(
+        "data",
+        function(message) {
+
+            if (
+                message &&
+                message.type === "state" &&
+                message.state
+            ) {
+
+                S =
+                    message.state;
+
+                save();
+
+                render();
+
+            }
+
+        }
+    );
+
+
+    connection.on(
+        "close",
+        function() {
+
+            document.getElementById(
+                "status"
+            ).textContent =
+                "Friend disconnected; local data remains saved.";
+
+        }
+    );
+
+}
+
+
+/* =========================================================
+   START
+========================================================= */
+
+render();
+
+</script>
+
+</body>
+</html>
